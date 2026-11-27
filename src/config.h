@@ -27,11 +27,6 @@
 struct fpp_config_s {
     int     audio_buffer_min_ms;
     int     audio_buffer_max_ms;
-    int     audio_use_jack;
-    int     jack_autoconnect_ports;
-    char   *jack_server_name;
-    int     jack_autostart_server;
-    char   *pepperflash_path;
     char   *flash_command_line;
     int     enable_3d;
     int     enable_hwdec;
@@ -67,7 +62,6 @@ struct fpp_config_s {
     } quirks;
 };
 
-__attribute__((visibility("default")))
 extern struct fpp_config_s config;
 
 void

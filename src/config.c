@@ -22,13 +22,10 @@
  * SOFTWARE.
  */
 
-#define _GNU_SOURCE             // for dladdr()
-
 #include "config.h"
 #include "config_parser/config_parser.h"
 #include "config_priv.h"
 #include "trace_core.h"
-#include <dlfcn.h>
 #include <glib.h>
 #include <locale.h>
 #include <stdio.h>
@@ -38,11 +35,6 @@
 static struct fpp_config_s default_config = {
     .audio_buffer_min_ms =      20,
     .audio_buffer_max_ms =      500,
-    .audio_use_jack      =      0,
-    .jack_autoconnect_ports =   1,
-    .jack_server_name =         NULL,
-    .jack_autostart_server =    1,
-    .pepperflash_path    =      NULL,
     .flash_command_line  =      "",
     .enable_3d           =      1,
     .enable_hwdec        =      0,
@@ -81,11 +73,6 @@ static struct fpp_config_s default_config = {
 static cfg_opt_t opts[] = {
     CFG_SIMPLE_INT("audio_buffer_min_ms",    &config.audio_buffer_min_ms),
     CFG_SIMPLE_INT("audio_buffer_max_ms",    &config.audio_buffer_max_ms),
-    CFG_SIMPLE_INT("audio_use_jack",         &config.audio_use_jack),
-    CFG_SIMPLE_INT("jack_autoconnect_ports", &config.jack_autoconnect_ports),
-    CFG_SIMPLE_STR("jack_server_name",       &config.jack_server_name),
-    CFG_SIMPLE_INT("jack_autostart_server",  &config.jack_autostart_server),
-    CFG_SIMPLE_STR("pepperflash_path",       &config.pepperflash_path),
     CFG_SIMPLE_STR("flash_command_line",     &config.flash_command_line),
     CFG_SIMPLE_INT("enable_3d",              &config.enable_3d),
     CFG_SIMPLE_INT("enable_hwdec",           &config.enable_hwdec),
@@ -147,16 +134,17 @@ static
 char *
 get_local_config_path(const char *file_name)
 {
-    Dl_info dl_info;
-    if (dladdr((void*)get_local_config_path, &dl_info) && dl_info.dli_fname) {
-        return g_path_get_dirname(dl_info.dli_fname);
-    }
+    char       *res = NULL;
     const char *xdg_config_home = getenv("XDG_CONFIG_HOME");
+
     if (xdg_config_home) {
-        return g_strdup_printf("%s/%s", xdg_config_home, file_name);
+        res = g_strdup_printf("%s/%s", xdg_config_home, file_name);
+    } else {
+        const char *home = getenv("HOME");
+        res = g_strdup_printf("%s/.config/%s", home ? home : "", file_name);
     }
-    const char *home = getenv("HOME");
-    return g_strdup_printf("%s/.config/%s", home ? home : "", file_name);
+
+    return res;
 }
 
 static
@@ -189,8 +177,6 @@ fpp_config_initialize(void)
 
     // all non-NULL strings values need to be duplicated, since config parser free()'s
     // their previous versions
-    DUP_CFG_STRING(config.jack_server_name);
-    DUP_CFG_STRING(config.pepperflash_path);
     DUP_CFG_STRING(config.flash_command_line);
 
     // Setting locale to "C" changes decimal mark to point for floating point values
@@ -240,9 +226,7 @@ fpp_config_destroy(void)
     if (!initialized)
         return;
 
-    FREE_IF_CHANGED(pepperflash_path);
     FREE_IF_CHANGED(flash_command_line);
-    FREE_IF_CHANGED(jack_server_name);
     FREE_IF_CHANGED(fullscreen_window_geometry);
     g_free(pepper_data_dir);
     g_free(pepper_salt_file_name);
