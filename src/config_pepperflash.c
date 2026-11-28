@@ -22,10 +22,13 @@
  * SOFTWARE.
  */
 
+#define _GNU_SOURCE             // for dladdr()
+
 #define _XOPEN_SOURCE 500
 #include "config.h"
 #include "trace_core.h"
 #include <glib.h>
+#include <dlfcn.h>
 #include <libgen.h>
 #include <parson/parson.h>
 #include <stdint.h>
@@ -43,44 +46,6 @@ static char *flapper_path = NULL;
 static struct flapper_version flapper_version;
 static char *flapper_descr = NULL;
 static char *flapper_str_version = NULL;
-
-static const char *pepperflash_path_list[] = {
-    // Chrome
-    "/opt/google/chrome/PepperFlash/libpepflashplayer.so",
-
-    // Adobe package
-    "/usr/lib/flash-plugin/libpepflashplayer.so",
-    "/usr/lib64/flash-plugin/libpepflashplayer.so",
-
-    // adobe-flashplugin (Ubuntu)
-    "/usr/lib/adobe-flashplugin/libpepflashplayer.so",
-
-    // pepperflashplugin-nonfree (Debian)
-    "/usr/lib/pepperflashplugin-nonfree/libpepflashplayer.so",
-
-    // chromium-pepperflash-plugin (Slackware)
-    "/usr/lib/PepperFlash/libpepflashplayer.so",
-    "/usr/lib64/PepperFlash/libpepflashplayer.so",
-
-    // chrome-binary-plugins (Gentoo/Sabayon)
-    "/usr/lib/chromium-browser/PepperFlash/libpepflashplayer.so",
-    "/usr/lib64/chromium-browser/PepperFlash/libpepflashplayer.so",
-
-    // chromium-pepper-flash (Old Build) (CentOS/Read Hat/Fedora)
-    "/usr/lib/chromium/PepperFlash/libpepflashplayer.so",
-    "/usr/lib64/chromium/PepperFlash/libpepflashplayer.so",
-
-    // chromium-pepper-flash (New Build) (CentOS/Read Hat/Fedora)
-    "/opt/chromium/PepperFlash/libpepflashplayer.so",
-
-    // pepflashplugin-installer (Ubuntu)
-    "/usr/lib/pepflashplugin-installer/libpepflashplayer.so",
-
-    // Chrome component update
-    "~/.config/google-chrome/PepperFlash/*/libpepflashplayer.so",
-
-    NULL,
-};
 
 __attribute__((destructor))
 static void
@@ -180,24 +145,13 @@ probe_flapper(const char *fname)
 void
 fpp_config_find_backend_plugin(void)
 {
-    if (config.pepperflash_path) {
-        // First, search in user supplied paths.
-        gchar **paths = g_strsplit(config.pepperflash_path, ":", -1);
-        for (gchar **it = paths; *it != NULL; it++) {
-            probe_flapper(*it);
-        }
-        g_strfreev(paths);
-
-    } else {
-        for (const char **it = pepperflash_path_list; *it != NULL; it++) {
-            wordexp_t p;
-
-            if (wordexp(*it, &p, WRDE_NOCMD) == 0) {
-                const char *fname = p.we_wordv[0];
-                trace_info_f("probing %s\n", fname);
-                probe_flapper(fname);
-            }
-        }
+    Dl_info dl_info;
+    if (dladdr((void*)fpp_config_find_backend_plugin, &dl_info) && dl_info.dli_fname) {
+        char* dir = g_path_get_dirname(dl_info.dli_fname);
+        char* path = g_strdup_printf("%s/ppapi/%s", dir, "libpepflashplayer.so");
+        probe_flapper(path);
+        g_free(dir);
+        g_free(path);
     }
 
     flapper_descr = g_strdup_printf("Shockwave Flash %u.%u r%u", flapper_version.v[0],
